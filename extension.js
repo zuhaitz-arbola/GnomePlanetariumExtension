@@ -459,7 +459,7 @@ class OrreryIndicator extends PanelMenu.Button {
 
     _startTicker(fullText) {
         this._stopTicker();
-        if (!this._statusHeader) return;
+        if (this._destroyed || !this._statusHeader) return;
 
         this._statusHeader.clutter_text.line_wrap = false;
         this._statusHeader.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
@@ -489,9 +489,15 @@ class OrreryIndicator extends PanelMenu.Button {
         /* Initial 3.5s pause before smooth Carmack continuous infinite scrolling */
         this._tickerPauseId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3500, () => {
             this._tickerPauseId = 0;
+            if (this._destroyed || !this._statusHeader)
+                return GLib.SOURCE_REMOVE;
 
             /* Smooth 30ms tick = ~33 FPS pixel-by-pixel continuous infinite gliding */
             this._tickerLoopId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30, () => {
+                if (this._destroyed || !this._statusHeader) {
+                    this._tickerLoopId = 0;
+                    return GLib.SOURCE_REMOVE;
+                }
                 currentX -= 1;
                 this._statusHeader.translation_x = currentX;
 
@@ -515,7 +521,7 @@ class OrreryIndicator extends PanelMenu.Button {
             GLib.source_remove(this._tickerLoopId);
             this._tickerLoopId = 0;
         }
-        if (this._statusHeader) {
+        if (!this._destroyed && this._statusHeader) {
             this._statusHeader.translation_x = 0;
             this._statusHeader.width = -1;
         }
@@ -651,8 +657,8 @@ class OrreryIndicator extends PanelMenu.Button {
 
     _startClosestPlanetTicker(fullText) {
         this._stopClosestPlanetTicker();
-        const label = this._rows.closestPlanet;
-        if (!label) return;
+        const label = this._rows?.closestPlanet;
+        if (this._destroyed || !label) return;
 
         const valWrapper = label.get_parent();
         const containerW = 95;
@@ -684,8 +690,14 @@ class OrreryIndicator extends PanelMenu.Button {
 
         this._closestPauseId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3500, () => {
             this._closestPauseId = 0;
+            if (this._destroyed)
+                return GLib.SOURCE_REMOVE;
 
             this._closestLoopId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30, () => {
+                if (this._destroyed) {
+                    this._closestLoopId = 0;
+                    return GLib.SOURCE_REMOVE;
+                }
                 currentX -= 1;
                 label.translation_x = currentX;
 
@@ -709,7 +721,7 @@ class OrreryIndicator extends PanelMenu.Button {
             GLib.source_remove(this._closestLoopId);
             this._closestLoopId = 0;
         }
-        if (this._rows && this._rows.closestPlanet) {
+        if (!this._destroyed && this._rows && this._rows.closestPlanet) {
             this._rows.closestPlanet.translation_x = 0;
             this._rows.closestPlanet.width = -1;
         }
@@ -717,8 +729,8 @@ class OrreryIndicator extends PanelMenu.Button {
 
     _startNextEventTicker(fullText) {
         this._stopNextEventTicker();
-        const label = this._rows.nextEvent;
-        if (!label) return;
+        const label = this._rows?.nextEvent;
+        if (this._destroyed || !label) return;
 
         const valWrapper = label.get_parent();
         const containerW = 95;
@@ -753,9 +765,15 @@ class OrreryIndicator extends PanelMenu.Button {
         /* Initial 3.5s pause before smooth Carmack continuous infinite scrolling */
         this._nextEventPauseId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3500, () => {
             this._nextEventPauseId = 0;
+            if (this._destroyed)
+                return GLib.SOURCE_REMOVE;
 
             /* Smooth 30ms tick = ~33 FPS pixel-by-pixel continuous infinite gliding */
             this._nextEventLoopId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 30, () => {
+                if (this._destroyed) {
+                    this._nextEventLoopId = 0;
+                    return GLib.SOURCE_REMOVE;
+                }
                 currentX -= 1;
                 label.translation_x = currentX;
 
@@ -779,7 +797,7 @@ class OrreryIndicator extends PanelMenu.Button {
             GLib.source_remove(this._nextEventLoopId);
             this._nextEventLoopId = 0;
         }
-        if (this._rows && this._rows.nextEvent) {
+        if (!this._destroyed && this._rows && this._rows.nextEvent) {
             this._rows.nextEvent.translation_x = 0;
             this._rows.nextEvent.width = -1;
         }
@@ -1135,10 +1153,14 @@ class OrreryIndicator extends PanelMenu.Button {
     /* ============================================================== */
 
     destroy() {
+        this._destroyed = true;
         if (this._themeSettingsId && this._interfaceSettings) {
             this._interfaceSettings.disconnect(this._themeSettingsId);
             this._themeSettingsId = 0;
         }
+        this._stopTicker();
+        this._stopClosestPlanetTicker();
+        this._stopNextEventTicker();
         this._pauseSimulation();
         this._stopTimer();
         for (const id of this._settingsIds)
